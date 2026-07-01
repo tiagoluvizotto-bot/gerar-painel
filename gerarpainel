@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gerador de Painel Circular — Lote</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  :root{
+    --bg-solid: #14171b;
+    --panel: #1c211d;
+    --panel-line: #2c342c;
+    --ink: #eef2ec;
+    --ink-dim: #8fa088;
+    --green: #00a651;
+    --green-dim: #0d3d24;
+    --amber: #e8a33d;
+    --red: #e2453c;
+    --mono: 'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+  }
+
+  *{ box-sizing:border-box; }
+
+  body{
+    margin:0;
+    background:
+      linear-gradient(var(--panel-line) 1px, transparent 1px) 0 0/32px 32px,
+      linear-gradient(90deg, var(--panel-line) 1px, transparent 1px) 0 0/32px 32px,
+      var(--bg-solid);
+    color: var(--ink);
+    font-family: var(--sans);
+    min-height: 100vh;
+    padding: 28px 20px 60px;
+  }
+
+  .wrap{ max-width: 1180px; margin: 0 auto; }
+
+  header{
+    display:flex; align-items: baseline; justify-content: space-between;
+    border-bottom: 1px solid var(--panel-line);
+    padding-bottom: 16px; margin-bottom: 24px; flex-wrap: wrap; gap: 10px;
+  }
+  .brand{ display:flex; align-items:center; gap: 10px; }
+  .brand .dot{ width:10px;height:10px;border-radius:50%; background: var(--green); box-shadow: 0 0 0 3px var(--green-dim); }
+  .brand h1{ font-size: 15px; font-weight: 600; letter-spacing: .04em; margin:0; text-transform: uppercase; }
+  header .sub{ font-family: var(--mono); font-size: 11px; color: var(--ink-dim); letter-spacing: .03em; }
+
+  .grid{ display:grid; grid-template-columns: 360px 1fr; gap: 20px; }
+  @media (max-width: 880px){ .grid{ grid-template-columns: 1fr; } }
+
+  .panel{ background: var(--panel); border: 1px solid var(--panel-line); border-radius: 4px; padding: 20px; }
+
+  .panel h2{
+    font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-dim);
+    margin: 0 0 16px; display:flex; align-items:center; gap:8px;
+  }
+  .panel h2::before{ content:''; width:14px; height:1px; background: var(--green); display:inline-block; }
+
+  .field{ margin-bottom: 14px; }
+  .field label{ display:flex; justify-content: space-between; font-size: 12px; color: var(--ink-dim); margin-bottom: 6px; }
+  .field label .val{ font-family: var(--mono); color: var(--green); }
+  .field input[type=number], .field input[type=color], .field input[type=text]{
+    width: 100%; background: #10130f; border: 1px solid var(--panel-line); color: var(--ink);
+    font-family: var(--mono); font-size: 13px; padding: 9px 10px; border-radius: 3px;
+  }
+  .field input[type=number]:focus, .field input[type=text]:focus{ outline: none; border-color: var(--green); }
+  .row2{ display:grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+  .dropzone{
+    border: 1.5px dashed var(--panel-line); border-radius: 4px; padding: 22px 14px;
+    text-align:center; cursor:pointer; transition: border-color .15s; margin-bottom: 12px;
+  }
+  .dropzone:hover, .dropzone.drag{ border-color: var(--green); }
+  .dropzone p{ margin:0; font-size: 12px; color: var(--ink-dim); }
+  .dropzone small{ display:block; margin-top:4px; font-size: 10.5px; color: #566056; }
+  .dropzone input{ display:none; }
+
+  .warn{ background: #2a1f0f; border: 1px solid #4a3517; color: var(--amber); font-size: 11.5px; line-height: 1.5; padding: 10px 12px; border-radius: 3px; margin-top: 6px; }
+  .err{ background: #2a1414; border: 1px solid #4a1c1c; color: #ff8080; font-size: 11.5px; line-height: 1.5; padding: 10px 12px; border-radius: 3px; margin-top: 10px; }
+  .ok{ background: #10241a; border: 1px solid #1c4530; color: #7bd8a5; font-size: 11.5px; line-height: 1.5; padding: 10px 12px; border-radius: 3px; margin-top: 10px; }
+
+  button.primary{
+    width:100%; background: var(--green); color: #06170d; border: none; font-weight: 700; font-size: 13px;
+    letter-spacing: .02em; padding: 13px; border-radius: 3px; cursor: pointer; margin-top: 4px; transition: filter .15s;
+  }
+  button.primary:hover{ filter: brightness(1.08); }
+  button.primary:disabled{ background: #3a4438; color:#7a8578; cursor:not-allowed; }
+
+  button.secondary{
+    width:100%; background: transparent; color: var(--ink); border: 1px solid var(--panel-line);
+    font-size: 12px; padding: 10px; border-radius: 3px; cursor: pointer; margin-top: 8px;
+  }
+  button.secondary:hover{ border-color: var(--green); color: var(--green); }
+
+  .specs{ font-family: var(--mono); font-size: 11.5px; line-height: 1.9; color: var(--ink-dim); border-top: 1px solid var(--panel-line); margin-top: 16px; padding-top: 14px; }
+  .specs .l{ color: var(--ink); }
+  .specs .num{ color: var(--green); }
+  .specs .total{ color: var(--ink); font-weight:700; }
+
+  .preview-stage{ display:flex; flex-direction: column; align-items: center; justify-content: flex-start; min-height: 200px; }
+  #diagramHost{ width:100%; max-width: 340px; margin: 0 auto; }
+  #diagramHost svg{ width:100%; height:auto; display:block; }
+
+  /* Queue list */
+  .queue{ width:100%; margin-top: 22px; }
+  .queue-title{ font-size: 11px; text-transform: uppercase; letter-spacing:.08em; color: var(--ink-dim); margin-bottom: 10px; display:flex; justify-content:space-between; align-items:center; }
+  .queue-empty{ font-size: 12px; color: #566056; padding: 30px 0; text-align:center; border: 1px dashed var(--panel-line); border-radius: 4px; }
+
+  .queue-item{
+    display:grid;
+    grid-template-columns: 52px 1fr auto auto;
+    align-items:center;
+    gap: 10px;
+    padding: 8px;
+    border: 1px solid var(--panel-line);
+    border-radius: 4px;
+    margin-bottom: 8px;
+    background: #171b17;
+  }
+  .queue-item img{ width:52px; height:52px; object-fit:cover; border-radius: 50%; border: 1px solid var(--panel-line); background:#000; }
+  .queue-item input[type=text]{
+    background: #10130f; border: 1px solid var(--panel-line); color: var(--ink);
+    font-family: var(--mono); font-size: 12px; padding: 8px 9px; border-radius: 3px; width:100%;
+  }
+  .queue-item input[type=text]:focus{ outline:none; border-color: var(--green); }
+  .queue-item .qstatus{ font-family: var(--mono); font-size: 10px; color: var(--ink-dim); min-width: 74px; text-align:center; }
+  .queue-item .qstatus.done{ color: var(--green); }
+  .queue-item .qstatus.err{ color: var(--red); }
+  .queue-item button.remove{
+    background:transparent; border:1px solid var(--panel-line); color: var(--ink-dim);
+    width:28px; height:28px; border-radius:3px; cursor:pointer; font-size: 14px; line-height:1;
+  }
+  .queue-item button.remove:hover{ border-color: var(--red); color: var(--red); }
+
+  .progress{ width:100%; height: 4px; background: var(--panel-line); border-radius: 2px; overflow:hidden; margin-top: 14px; display:none; }
+  .progress.active{ display:block; }
+  .progress-bar{ height:100%; width:0%; background: var(--green); transition: width .2s; }
+
+  .status{ font-family: var(--mono); font-size: 11px; color: var(--ink-dim); margin-top: 10px; text-align:center; }
+
+  a.download{
+    display:inline-block; margin-top: 12px; background: var(--green); color: #06170d; text-decoration:none;
+    font-weight:700; font-size: 13px; padding: 12px 24px; border-radius: 3px; text-align:center;
+  }
+
+  .cmyk-box{ margin-top: 24px; }
+  .swatches{ display:flex; gap: 10px; margin-top: 10px; }
+  .swatch{ flex:1; border: 1px solid var(--panel-line); border-radius: 3px; padding: 10px 8px; text-align:center; }
+  .swatch .chip{ width:100%; height: 34px; border-radius: 3px; margin-bottom: 8px; border: 1px solid rgba(255,255,255,.08); }
+  .swatch .label{ font-size: 10px; color: var(--ink-dim); text-transform: uppercase; letter-spacing:.05em; }
+  .swatch .cmyk{ font-family: var(--mono); font-size: 11.5px; color: var(--ink); margin-top: 3px; }
+
+  footer{ max-width: 1180px; margin: 30px auto 0; font-family: var(--mono); font-size: 10.5px; color: #565f54; text-align:center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <span class="dot"></span>
+      <h1>Gerador de Painel Circular</h1>
+    </div>
+    <span class="sub">SAÍDA · PNG · ALFA · 300DPI</span>
+  </header>
+
+  <div class="grid">
+
+    <!-- CONTROLS -->
+    <div class="panel">
+      <h2>Imagens (até ~10 por vez)</h2>
+      <div class="dropzone" id="dropzone">
+        <input type="file" id="fileInput" accept="image/*" multiple>
+        <p>Clique ou arraste as imagens aqui</p>
+        <small>pode selecionar várias de uma vez</small>
+      </div>
+      <div id="resWarn"></div>
+
+      <h2>Medidas (cm) — aplicadas a todas</h2>
+      <div class="field">
+        <label>Tamanho final do painel (cm) <span class="val" id="v-target">60.00</span></label>
+        <input type="number" id="targetTotal" value="60.00" step="0.01" min="1">
+      </div>
+      <div class="field">
+        <label>Diâmetro da imagem central (calculado) <span class="val" id="v-diamImg">53.72</span></label>
+        <input type="number" id="diamImg" value="53.72" step="0.01" min="1" readonly style="opacity:.65;">
+      </div>
+      <div class="row2">
+        <div class="field">
+          <label>Anel branco <span class="val" id="v-white">2.94</span></label>
+          <input type="number" id="whiteW" value="2.94" step="0.01" min="0">
+        </div>
+        <div class="field">
+          <label>Anel verde <span class="val" id="v-green">0.20</span></label>
+          <input type="number" id="greenW" value="0.20" step="0.01" min="0">
+        </div>
+      </div>
+      <div class="row2">
+        <div class="field">
+          <label>Margem/sangria <span class="val" id="v-bleed">0.00</span></label>
+          <input type="number" id="bleed" value="0.00" step="0.01" min="0">
+        </div>
+        <div class="field">
+          <label>DPI <span class="val" id="v-dpi">300</span></label>
+          <input type="number" id="dpi" value="300" step="1" min="72">
+        </div>
+      </div>
+      <p style="font-size:11px;color:var(--ink-dim);line-height:1.5;margin:-8px 0 14px;">
+        Sangria = 0 → arquivo e painel ficam do mesmo tamanho. A área fora do círculo verde sai <b>transparente</b> (canal alfa) — sem fundo branco ou colorido.
+      </p>
+      <div class="field">
+        <label>Cor do anel verde</label>
+        <input type="color" id="greenColor" value="#00a651">
+      </div>
+
+      <button class="primary" id="genBtn" disabled>Gerar todos os painéis</button>
+      <div class="field" style="margin-top:12px;">
+        <label>Nome do arquivo .zip (usado só quando há mais de 1 painel)</label>
+        <input type="text" id="zipName" value="paineis" placeholder="paineis">
+      </div>
+      <div class="progress" id="progress"><div class="progress-bar" id="progressBar"></div></div>
+      <div class="status" id="status"></div>
+      <div id="resultBox"></div>
+
+      <div class="specs" id="specs"></div>
+    </div>
+
+    <!-- PREVIEW + QUEUE -->
+    <div class="panel preview-stage">
+      <div id="diagramHost"></div>
+
+      <div class="queue">
+        <div class="queue-title">
+          <span>Fila (<span id="queueCount">0</span>)</span>
+        </div>
+        <div id="queueList"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="panel cmyk-box">
+    <h2>Referência CMYK (aproximada)</h2>
+    <p style="font-size:12px;color:var(--ink-dim);line-height:1.6;margin-top:-4px;">
+      O navegador só trabalha em RGB — não existe CMYK real em HTML5/Canvas. Os valores abaixo são uma
+      conversão matemática simples (sem perfil ICC de gráfica), úteis só como referência para conferência manual.
+      Para CMYK correto de impressão, use o script Python/ImageMagick com o perfil ICC da sua gráfica.
+    </p>
+    <div class="swatches" id="swatches"></div>
+  </div>
+
+</div>
+
+<footer>gerador local · nenhum arquivo é enviado a servidores · processamento 100% no navegador</footer>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const fileInput = $('fileInput');
+  const dropzone = $('dropzone');
+  const genBtn = $('genBtn');
+  const resWarn = $('resWarn');
+  const specs = $('specs');
+  const status = $('status');
+  const progress = $('progress');
+  const progressBar = $('progressBar');
+  const resultBox = $('resultBox');
+  const zipNameInput = $('zipName');
+  const swatches = $('swatches');
+  const diagramHost = $('diagramHost');
+  const queueList = $('queueList');
+  const queueCount = $('queueCount');
+
+  // queue items: { id, file, img, dims:{w,h}, name, status, blob }
+  let queue = [];
+  let idCounter = 0;
+
+  const inputs = {
+    targetTotal: $('targetTotal'),
+    diamImg: $('diamImg'),
+    whiteW: $('whiteW'),
+    greenW: $('greenW'),
+    bleed: $('bleed'),
+    dpi: $('dpi'),
+    greenColor: $('greenColor'),
+  };
+
+  function cmToPx(cm, dpi){ return Math.round(cm * dpi / 2.54); }
+
+  function getVals(){
+    const targetTotal = parseFloat(inputs.targetTotal.value) || 0;
+    const whiteW = parseFloat(inputs.whiteW.value) || 0;
+    const greenW = parseFloat(inputs.greenW.value) || 0;
+    const bleed = parseFloat(inputs.bleed.value) || 0;
+    const dpi = parseFloat(inputs.dpi.value) || 300;
+
+    const diamImg = targetTotal - 2 * (whiteW + greenW + bleed);
+    inputs.diamImg.value = diamImg > 0 ? diamImg.toFixed(2) : '0.00';
+
+    return {
+      targetTotal,
+      diamImg: diamImg > 0 ? diamImg : 0,
+      whiteW, greenW, bleed, dpi,
+      greenColor: inputs.greenColor.value,
+    };
+  }
+
+  function rgbToCmyk(hex){
+    let r = parseInt(hex.substr(1,2),16)/255;
+    let g = parseInt(hex.substr(3,2),16)/255;
+    let b = parseInt(hex.substr(5,2),16)/255;
+    let k = 1 - Math.max(r,g,b);
+    let c=0, m=0, y=0;
+    if(k < 1){ c = (1-r-k)/(1-k); m = (1-g-k)/(1-k); y = (1-b-k)/(1-k); }
+    return [c,m,y,k].map(v => Math.round(v*100));
+  }
+
+  function updateLiveLabels(){
+    $('v-target').textContent = inputs.targetTotal.value;
+    $('v-diamImg').textContent = inputs.diamImg.value;
+    $('v-white').textContent = inputs.whiteW.value;
+    $('v-green').textContent = inputs.greenW.value;
+    $('v-bleed').textContent = inputs.bleed.value;
+    $('v-dpi').textContent = inputs.dpi.value;
+  }
+
+  function refreshGenBtn(){
+    const v = getVals();
+    genBtn.disabled = !(v.diamImg > 0 && queue.length > 0);
+  }
+
+  function updateSpecsAndDiagram(){
+    updateLiveLabels();
+    const v = getVals();
+
+    if(v.diamImg <= 0){
+      resWarn.innerHTML = `<div class="err">As bordas (branca + verde + sangria) somam mais do que o tamanho final. Aumente o "Tamanho final do painel" ou reduza as bordas.</div>`;
+      specs.innerHTML = '';
+      genBtn.disabled = true;
+      diagramHost.innerHTML = '';
+      return;
+    }
+
+    const diamWhite = v.diamImg + 2*v.whiteW;
+    const diamGreen = diamWhite + 2*v.greenW;
+    const canvasSide = diamGreen + 2*v.bleed;
+
+    const pxImg = cmToPx(v.diamImg, v.dpi);
+    const pxWhite = cmToPx(diamWhite, v.dpi);
+    const pxGreen = cmToPx(diamGreen, v.dpi);
+    const pxCanvas = cmToPx(canvasSide, v.dpi);
+
+    specs.innerHTML = `
+      <div><span class="l">Imagem central</span> · <span class="num">${v.diamImg.toFixed(2)}cm</span> Ø · ${pxImg}px</div>
+      <div><span class="l">+ anel branco</span> · <span class="num">${diamWhite.toFixed(2)}cm</span> Ø · ${pxWhite}px</div>
+      <div><span class="l">+ anel verde</span> · <span class="num">${diamGreen.toFixed(2)}cm</span> Ø · ${pxGreen}px</div>
+      <div class="total">Canvas final · <span class="num">${canvasSide.toFixed(2)} x ${canvasSide.toFixed(2)}cm</span> · ${pxCanvas} x ${pxCanvas}px</div>
+    `;
+
+    resWarn.innerHTML = '';
+    const totalPx = pxCanvas * pxCanvas;
+    if(totalPx > 178956970){
+      resWarn.innerHTML = `<div class="err">O canvas final (${pxCanvas}x${pxCanvas}px) é maior do que a maioria dos navegadores consegue processar. Reduza o DPI ou o tamanho final, ou use o script Python/ImageMagick.</div>`;
+    }
+
+    let algumPequeno = false;
+    queue.forEach(item => {
+      const menorLado = Math.min(item.dims.w, item.dims.h);
+      if(menorLado < pxImg) algumPequeno = true;
+    });
+    if(algumPequeno){
+      resWarn.innerHTML += `<div class="warn">Uma ou mais imagens da fila são menores que os ${pxImg}px necessários — serão ampliadas e podem ficar borradas na impressão.</div>`;
+    }
+
+    drawDiagram(v, diamWhite, diamGreen, canvasSide);
+    updateSwatches(v.greenColor);
+    refreshGenBtn();
+  }
+
+  function updateSwatches(greenHex){
+    const [c,m,y,k] = rgbToCmyk(greenHex);
+    const [cw,mw,yw,kw] = rgbToCmyk('#ffffff');
+    swatches.innerHTML = `
+      <div class="swatch"><div class="chip" style="background:${greenHex}"></div><div class="label">Verde</div><div class="cmyk">C${c} M${m} Y${y} K${k}</div></div>
+      <div class="swatch"><div class="chip" style="background:#ffffff"></div><div class="label">Branco</div><div class="cmyk">C${cw} M${mw} Y${yw} K${kw}</div></div>
+    `;
+  }
+
+  function drawDiagram(v, diamWhite, diamGreen, canvasSide){
+    const vb = 400;
+    const scale = (vb*0.86) / canvasSide;
+    const cx = vb/2, cy = vb/2;
+    const rImg = (v.diamImg/2)*scale;
+    const rWhite = (diamWhite/2)*scale;
+    const rGreen = (diamGreen/2)*scale;
+    const rBleed = (canvasSide/2)*scale;
+
+    diagramHost.innerHTML = `
+    <svg viewBox="0 0 ${vb} ${vb}" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="${cx}" cy="${cy}" r="${rBleed}" fill="none" stroke="#3a4438" stroke-width="1" stroke-dasharray="4 4"/>
+      <circle cx="${cx}" cy="${cy}" r="${rGreen}" fill="${v.greenColor}"/>
+      <circle cx="${cx}" cy="${cy}" r="${rWhite}" fill="#f5f5f0"/>
+      <circle cx="${cx}" cy="${cy}" r="${rImg}" fill="#5c6b4a"/>
+      <line x1="${cx}" y1="${cy}" x2="${cx+rImg}" y2="${cy}" stroke="#e2453c" stroke-width="2"/>
+      <line x1="${cx+rImg}" y1="${cy}" x2="${cx+rWhite}" y2="${cy}" stroke="#e8a33d" stroke-width="2"/>
+      <line x1="${cx+rWhite}" y1="${cy}" x2="${cx+rGreen}" y2="${cy}" stroke="#0d3d24" stroke-width="2"/>
+      <text x="${cx+rImg/2}" y="${cy-10}" fill="#e2453c" font-size="12" font-family="monospace" text-anchor="middle">${v.diamImg.toFixed(1)}</text>
+      <text x="${cx+(rImg+rWhite)/2}" y="${cy-10}" fill="#e8a33d" font-size="10" font-family="monospace" text-anchor="middle">${v.whiteW}</text>
+      <text x="${cx+(rWhite+rGreen)/2}" y="${cy+16}" fill="#7bd8a5" font-size="9" font-family="monospace" text-anchor="middle">${v.greenW}</text>
+    </svg>`;
+  }
+
+  Object.values(inputs).forEach(el => el.addEventListener('input', updateSpecsAndDiagram));
+
+  // ---------------- Upload / Queue ----------------
+
+  dropzone.addEventListener('click', () => fileInput.click());
+  dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('drag'); });
+  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag'));
+  dropzone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropzone.classList.remove('drag');
+    handleFiles(e.dataTransfer.files);
+  });
+  fileInput.addEventListener('change', e => {
+    handleFiles(e.target.files);
+    fileInput.value = '';
+  });
+
+  function sanitizeBaseName(name){
+    return name.replace(/\.[^/.]+$/, '');
+  }
+
+  function handleFiles(fileList){
+    const files = Array.from(fileList || []).filter(f => f.type.startsWith('image/'));
+    if(files.length === 0) return;
+
+    files.forEach(file => {
+      const reader = new FileReader();
+      reader.onload = e => {
+        const img = new Image();
+        img.onload = () => {
+          const item = {
+            id: 'q' + (idCounter++),
+            file, img,
+            dims: { w: img.width, h: img.height },
+            name: sanitizeBaseName(file.name),
+            status: 'pronto',
+            blob: null,
+          };
+          queue.push(item);
+          renderQueue();
+          updateSpecsAndDiagram();
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function renderQueue(){
+    queueCount.textContent = queue.length;
+    if(queue.length === 0){
+      queueList.innerHTML = '<div class="queue-empty">Nenhuma imagem ainda.<br>Arraste os arquivos na caixa ao lado.</div>';
+      return;
+    }
+    queueList.innerHTML = '';
+    queue.forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'queue-item';
+
+      const thumb = document.createElement('img');
+      thumb.src = item.img.src;
+
+      const nameInput = document.createElement('input');
+      nameInput.type = 'text';
+      nameInput.value = item.name;
+      nameInput.placeholder = 'nome do arquivo final';
+      nameInput.addEventListener('input', () => { item.name = nameInput.value; });
+
+      const statusEl = document.createElement('div');
+      statusEl.className = 'qstatus' + (item.status === 'pronto ✓' ? ' done' : item.status === 'erro' ? ' err' : '');
+      statusEl.textContent = item.status;
+      item._statusEl = statusEl;
+
+      const removeBtn = document.createElement('button');
+      removeBtn.className = 'remove';
+      removeBtn.textContent = '×';
+      removeBtn.addEventListener('click', () => {
+        queue = queue.filter(q => q.id !== item.id);
+        renderQueue();
+        updateSpecsAndDiagram();
+      });
+
+      row.appendChild(thumb);
+      row.appendChild(nameInput);
+      row.appendChild(statusEl);
+      row.appendChild(removeBtn);
+      queueList.appendChild(row);
+    });
+  }
+
+  // ---------------- PNG DPI embedding ----------------
+
+  const CRC_TABLE = (() => {
+    const table = new Uint32Array(256);
+    for(let n=0; n<256; n++){
+      let c = n;
+      for(let k=0; k<8; k++){ c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); }
+      table[n] = c >>> 0;
+    }
+    return table;
+  })();
+
+  function crc32(bytes){
+    let crc = 0xFFFFFFFF;
+    for(let i=0; i<bytes.length; i++){ crc = CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8); }
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  function u32(n){
+    const b = new Uint8Array(4);
+    b[0] = (n >>> 24) & 0xFF; b[1] = (n >>> 16) & 0xFF; b[2] = (n >>> 8) & 0xFF; b[3] = n & 0xFF;
+    return b;
+  }
+
+  async function embedDpi(blob, dpi){
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    const pxPerMeter = Math.round(dpi / 0.0254);
+    const typeBytes = new TextEncoder().encode('pHYs');
+    const data = new Uint8Array(9);
+    data.set(u32(pxPerMeter), 0);
+    data.set(u32(pxPerMeter), 4);
+    data[8] = 1;
+
+    const crcInput = new Uint8Array(typeBytes.length + data.length);
+    crcInput.set(typeBytes, 0);
+    crcInput.set(data, typeBytes.length);
+    const crc = crc32(crcInput);
+
+    const chunk = new Uint8Array(4 + 4 + 9 + 4);
+    chunk.set(u32(9), 0);
+    chunk.set(typeBytes, 4);
+    chunk.set(data, 8);
+    chunk.set(u32(crc), 17);
+
+    const insertAt = 8 + 25; // signature (8) + IHDR chunk (25)
+    const out = new Uint8Array(buf.length + chunk.length);
+    out.set(buf.subarray(0, insertAt), 0);
+    out.set(chunk, insertAt);
+    out.set(buf.subarray(insertAt), insertAt + chunk.length);
+    return new Blob([out], { type: 'image/png' });
+  }
+
+  // ---------------- Rendering ----------------
+
+  function drawCircleClippedImage(img, sizePx){
+    const c = document.createElement('canvas');
+    c.width = sizePx; c.height = sizePx;
+    const ctx = c.getContext('2d');
+    const srcAR = img.width / img.height;
+    let sw, sh, sx, sy;
+    if(srcAR > 1){ sh = img.height; sw = sh; sx = (img.width - sw)/2; sy = 0; }
+    else { sw = img.width; sh = sw; sx = 0; sy = (img.height - sh)/2; }
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(sizePx/2, sizePx/2, sizePx/2, 0, Math.PI*2);
+    ctx.clip();
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sizePx, sizePx);
+    ctx.restore();
+    return c;
+  }
+
+  async function renderOne(item, v, dims){
+    const { pxImg, pxWhite, pxGreen, pxCanvas } = dims;
+
+    const circularImg = drawCircleClippedImage(item.img, pxImg);
+
+    const finalCanvas = document.createElement('canvas');
+    finalCanvas.width = pxCanvas;
+    finalCanvas.height = pxCanvas;
+    const ctx = finalCanvas.getContext('2d');
+    // transparente por padrão — não preenchemos fundo, só os círculos
+
+    const cx = pxCanvas/2, cy = pxCanvas/2;
+
+    ctx.fillStyle = v.greenColor;
+    ctx.beginPath();
+    ctx.arc(cx, cy, pxGreen/2, 0, Math.PI*2);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(cx, cy, pxWhite/2, 0, Math.PI*2);
+    ctx.fill();
+
+    ctx.drawImage(circularImg, cx - pxImg/2, cy - pxImg/2, pxImg, pxImg);
+
+    return new Promise((resolve, reject) => {
+      finalCanvas.toBlob(async blob => {
+        try{
+          const blobComDpi = await embedDpi(blob, v.dpi);
+          resolve(blobComDpi);
+        } catch(err){ reject(err); }
+      }, 'image/png');
+    });
+  }
+
+  genBtn.addEventListener('click', () => {
+    if(queue.length === 0) return;
+    generateAll();
+  });
+
+  async function generateAll(){
+    genBtn.disabled = true;
+    resultBox.innerHTML = '';
+    progress.classList.add('active');
+    progressBar.style.width = '3%';
+
+    const v = getVals();
+    if(v.diamImg <= 0){
+      status.textContent = 'Corrija as medidas antes de gerar.';
+      progress.classList.remove('active');
+      genBtn.disabled = false;
+      return;
+    }
+
+    const diamWhite = v.diamImg + 2*v.whiteW;
+    const diamGreen = diamWhite + 2*v.greenW;
+    const canvasSide = diamGreen + 2*v.bleed;
+    const dims = {
+      pxImg: cmToPx(v.diamImg, v.dpi),
+      pxWhite: cmToPx(diamWhite, v.dpi),
+      pxGreen: cmToPx(diamGreen, v.dpi),
+      pxCanvas: cmToPx(canvasSide, v.dpi),
+    };
+
+    const zip = (typeof JSZip !== 'undefined') ? new JSZip() : null;
+    let ok = 0, fail = 0;
+    const usedNames = new Set();
+
+    for(let i=0; i<queue.length; i++){
+      const item = queue[i];
+      item.status = 'gerando...';
+      if(item._statusEl) item._statusEl.className = 'qstatus';
+      if(item._statusEl) item._statusEl.textContent = item.status;
+      status.textContent = `Gerando ${i+1}/${queue.length} — ${item.name || item.file.name}`;
+      progressBar.style.width = `${Math.round(((i)/queue.length)*90)+5}%`;
+      await new Promise(r => setTimeout(r, 20));
+
+      try{
+        const blob = await renderOne(item, v, dims);
+        item.blob = blob;
+        item.status = 'pronto ✓';
+        ok++;
+
+        let baseName = (item.name || sanitizeBaseName(item.file.name) || 'painel').trim();
+        baseName = baseName.replace(/[\\/:*?"<>|]/g, '-') || 'painel';
+        let finalName = baseName;
+        let n = 2;
+        while(usedNames.has(finalName)){ finalName = `${baseName}_${n++}`; }
+        usedNames.add(finalName);
+        item.exportName = `${finalName}.png`;
+
+        if(zip) zip.file(item.exportName, blob);
+      } catch(err){
+        console.error(err);
+        item.status = 'erro';
+        fail++;
+      }
+
+      if(item._statusEl){
+        item._statusEl.className = 'qstatus' + (item.status === 'pronto ✓' ? ' done' : item.status === 'erro' ? ' err' : '');
+        item._statusEl.textContent = item.status;
+      }
+    }
+
+    progressBar.style.width = '100%';
+    status.textContent = `Concluído — ${ok} gerado(s)${fail ? `, ${fail} com erro` : ''}.`;
+
+    function triggerDownload(url, filename){
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+
+    const gerados = queue.filter(item => item.blob);
+
+    if(ok === 1){
+      // só 1 painel -> baixa o PNG direto, sem zip
+      const item = gerados[0];
+      const url = URL.createObjectURL(item.blob);
+      triggerDownload(url, item.exportName);
+      resultBox.innerHTML = `<div class="ok">Baixado automaticamente: ${item.exportName}</div>`;
+    } else if(zip && ok > 1){
+      const zipBlob = await zip.generateAsync({ type: 'blob' });
+      const url = URL.createObjectURL(zipBlob);
+      let zipFileName = (zipNameInput.value || 'paineis').trim().replace(/[\\/:*?"<>|]/g, '-') || 'paineis';
+      if(!zipFileName.toLowerCase().endsWith('.zip')) zipFileName += '.zip';
+      triggerDownload(url, zipFileName);
+      resultBox.innerHTML = `<div class="ok">Baixado automaticamente: ${zipFileName} (${ok} arquivo(s))</div>`;
+    } else if(!zip && ok > 1){
+      resultBox.innerHTML = `<div class="warn">Não foi possível carregar o compactador de arquivos (sem internet?). Baixe cada imagem individualmente na lista da fila.</div>`;
+    } else if(ok === 0){
+      resultBox.innerHTML = `<div class="err">Nenhum painel foi gerado com sucesso.</div>`;
+    }
+
+    setTimeout(() => { progress.classList.remove('active'); progressBar.style.width='0%'; }, 800);
+    genBtn.disabled = false;
+    renderQueue();
+
+    // mantém também um link individual em cada item da fila, como reforço
+    queue.forEach(item => {
+      if(item.blob && item._statusEl){
+        const url = URL.createObjectURL(item.blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = item.exportName || ((item.name || 'painel') + '.png');
+        a.textContent = '⬇';
+        a.style.marginLeft = '6px';
+        a.style.color = 'var(--green)';
+        a.style.textDecoration = 'none';
+        item._statusEl.appendChild(a);
+      }
+    });
+  }
+
+  renderQueue();
+  updateSpecsAndDiagram();
+})();
+</script>
+</body>
+</html>
